@@ -89,8 +89,6 @@ export interface SessionOptions {
   mashing: boolean;
   masher: () => number;
   probe: Probe | null;
-  // Called before a match starts, so native builds can load the two critters it needs.
-  prepare: (options: MatchOptions) => void;
   // Discord only: who the signed-in player is and what Discord says about any user id; and the avatar loader, which
   // gets the avatar's path on the Discord CDN for a seat ("" clears it). Names and avatars are drawn, never simulated.
   people: People | null;
@@ -158,7 +156,6 @@ export function createSession(o: SessionOptions): (time: number) => boolean {
   let pointerWait = false;
   let setupPointerWas = false;
   const begin = (options: MatchOptions, seed: number): Match => {
-    o.prepare(options);
     const m = createMatch(seed, options);
     match = m;
     battleFrom = 0;
@@ -299,7 +296,6 @@ export function createSession(o: SessionOptions): (time: number) => boolean {
       if (choice) {
         rematchReady = true;
         if (mine >= 0) s.waiting = "Waiting for your rival...";
-        o.prepare(s.options);
       }
     }
     const word = (seat: number): number => {
@@ -444,7 +440,6 @@ export function createSession(o: SessionOptions): (time: number) => boolean {
         if (!lobbyReady) schemeFrom(g);
         if (lobbyChoice) {
           lobbyReady = true;
-          o.prepare(g.options);
         }
         const hostPicks =
           slot === 0 ? "You pick the map" : "The host picks the map";
@@ -487,7 +482,7 @@ export function createSession(o: SessionOptions): (time: number) => boolean {
           startOnline(l, seed, options);
           lobbyScreen = null;
         } else {
-          renderSetup(g, draw, W, H);
+          renderSetup(g, draw, W, H, time);
           return finish();
         }
       }
@@ -576,7 +571,7 @@ export function createSession(o: SessionOptions): (time: number) => boolean {
         pending = choice.options;
       } else if (choice)
         begin(choice.options, Math.floor(Math.random() * 0x1_0000_0000));
-      renderSetup(setup, draw, W, H);
+      renderSetup(setup, draw, W, H, time);
       if (replayCount() > 0)
         drawSetupReplays(draw, H, replayCount(), input.touches().length > 0);
       simulated = -1;
@@ -650,7 +645,6 @@ export function createSession(o: SessionOptions): (time: number) => boolean {
       // The new battle began when its kickoff did; up to five steps ran since.
       battleFrom = m.frame - (KICKOFF_FRAMES - m.kickoff);
       saved = false;
-      o.prepare(m.lineup);
     }
     syncPlates(time);
     if (simulated < 0) simulated = time;
@@ -726,7 +720,7 @@ export function createSession(o: SessionOptions): (time: number) => boolean {
         );
       else drawPauseButton(draw, W);
     }
-    if (rematch) renderSetup(rematch, draw, W, H);
+    if (rematch) renderSetup(rematch, draw, W, H, time);
     const r = rollback;
     if (link && r) {
       const stats = r.stats();

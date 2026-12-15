@@ -1,4 +1,3 @@
-// Rasterizes the web app's SVG art into PNGs that dotframe can load (it decodes PNG only).
 // Output goes to port/assets/art, which is generated and not committed.
 import { mkdir, readdir } from "node:fs/promises";
 import { dirname, join, relative } from "node:path";
@@ -32,9 +31,19 @@ for (const file of await walk(source)) {
   const rel = relative(source, file);
   const w = width(rel);
   if (!rel.includes("/") || w === 0) continue;
-  const target = join(out, rel.replace(/\.svg$/, ".png"));
+  const backdrop = rel.startsWith("maps/");
+  const target = join(out, rel.replace(/\.svg$/, backdrop ? ".jpg" : ".png"));
   await mkdir(dirname(target), { recursive: true });
-  await sharp(file, { density: 300 }).resize({ width: w }).png().toFile(target);
+  const image = sharp(file, { density: backdrop ? 72 : 300 }).resize({
+    width: w,
+  });
+  if (backdrop) {
+    if (!(await image.stats()).isOpaque)
+      throw new Error(`Incomplete backdrop: ${rel}`);
+    await image.jpeg({ quality: 90 }).toFile(target);
+  } else {
+    await image.png().toFile(target);
+  }
   count++;
 }
 console.log(`rasterized ${count} files into ${relative(process.cwd(), out)}`);

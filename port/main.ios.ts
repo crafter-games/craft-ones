@@ -5,22 +5,10 @@
 import { createDraw2D } from "dotframe/src/draw2d";
 import { openLibraryPlatform } from "dotframe/src/native/library";
 import { connectRelayNative, shareText } from "dotframe/src/native/relay";
-import { COATS, SELECTABLE_SPECIES } from "../packages/shared/src";
 import { loadSpeakersSync, type Speakers } from "./src/audio";
-import {
-  DEFAULT_OPTIONS,
-  fitAspect,
-  type Match,
-  type MatchOptions,
-  WINDOW,
-} from "./src/match";
+import { DEFAULT_OPTIONS, fitAspect, type Match, WINDOW } from "./src/match";
 import { type OnlineLink, roomKey, wrapLink } from "./src/online";
-import {
-  createRenderer,
-  loadArtSync,
-  loadCritterSync,
-  loadPortraitSync,
-} from "./src/render";
+import { createRenderer, loadArtSync } from "./src/render";
 import { createSession } from "./src/session";
 
 const RELAY = "wss://craft-ones.crafter.run/relay";
@@ -33,11 +21,7 @@ export function init(base: string): void {
   const draw = createDraw2D(platform.gpu, WINDOW.width, WINDOW.height);
   const read = (path: string): Uint8Array => platform.readFile(path);
   const image = (png: Uint8Array) => platform.image(png, true);
-  loadArtSync(draw, read, image, base, `${base}/dotframe/assets/fonts`, []);
-  // Portraits for setup; a critter's parts load when it plays.
-  for (const species of SELECTABLE_SPECIES)
-    for (const coat of Object.keys(COATS))
-      loadPortraitSync(read, image, base, species, coat);
+  loadArtSync(draw, read, image, base, `${base}/dotframe/assets/fonts`);
   const speakers: Speakers = loadSpeakersSync(
     platform.audio,
     read,
@@ -83,10 +67,6 @@ export function init(base: string): void {
     // iOS is touch: always a slingshot.
     scheme: "sling",
     saveScheme: (): void => undefined,
-    prepare: (options: MatchOptions): void => {
-      loadCritterSync(read, image, base, options.one.species, options.one.coat);
-      loadCritterSync(read, image, base, options.two.species, options.two.coat);
-    },
   });
 }
 

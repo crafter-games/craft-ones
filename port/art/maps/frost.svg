@@ -1,1 +1,26 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 2688 1536" width="2688" height="1536"><title>Frostbite Shelf original layered cartoon backdrop</title><g transform="scale(1.5 1.5)"><rect x="-3000" y="-3000" width="8000" height="8000" fill="#b9dce8"/><circle cx="1390" cy="160" r="71" fill="#f9e9ad"/><circle cx="1405" cy="147" r="55" fill="#fff0bd"/><g transform="translate(-90 90) scale(0.75)"><path d="M0 40Q-30 18 14 10Q8-20 46-18Q66-45 98-15Q141-27 149 3Q198 4 182 34Q214 57 167 60H20Q-8 60 0 40Z" fill="#f4f7e8"/><path d="M-2 41Q70 52 163 40Q200 53 168 60H20Q-8 60-2 41Z" fill="#d9e7e7"/></g><g transform="translate(220 169) scale(0.95)"><path d="M0 40Q-30 18 14 10Q8-20 46-18Q66-45 98-15Q141-27 149 3Q198 4 182 34Q214 57 167 60H20Q-8 60 0 40Z" fill="#f4f7e8"/><path d="M-2 41Q70 52 163 40Q200 53 168 60H20Q-8 60-2 41Z" fill="#d9e7e7"/></g><g transform="translate(530 248) scale(1.15)"><path d="M0 40Q-30 18 14 10Q8-20 46-18Q66-45 98-15Q141-27 149 3Q198 4 182 34Q214 57 167 60H20Q-8 60 0 40Z" fill="#f4f7e8"/><path d="M-2 41Q70 52 163 40Q200 53 168 60H20Q-8 60-2 41Z" fill="#d9e7e7"/></g><g transform="translate(840 97) scale(0.75)"><path d="M0 40Q-30 18 14 10Q8-20 46-18Q66-45 98-15Q141-27 149 3Q198 4 182 34Q214 57 167 60H20Q-8 60 0 40Z" fill="#f4f7e8"/><path d="M-2 41Q70 52 163 40Q200 53 168 60H20Q-8 60-2 41Z" fill="#d9e7e7"/></g><g transform="translate(1150 176) scale(0.95)"><path d="M0 40Q-30 18 14 10Q8-20 46-18Q66-45 98-15Q141-27 149 3Q198 4 182 34Q214 57 167 60H20Q-8 60 0 40Z" fill="#f4f7e8"/><path d="M-2 41Q70 52 163 40Q200 53 168 60H20Q-8 60-2 41Z" fill="#d9e7e7"/></g><g transform="translate(1460 255) scale(1.15)"><path d="M0 40Q-30 18 14 10Q8-20 46-18Q66-45 98-15Q141-27 149 3Q198 4 182 34Q214 57 167 60H20Q-8 60 0 40Z" fill="#f4f7e8"/><path d="M-2 41Q70 52 163 40Q200 53 168 60H20Q-8 60-2 41Z" fill="#d9e7e7"/></g><g transform="translate(1770 104) scale(0.75)"><path d="M0 40Q-30 18 14 10Q8-20 46-18Q66-45 98-15Q141-27 149 3Q198 4 182 34Q214 57 167 60H20Q-8 60 0 40Z" fill="#f4f7e8"/><path d="M-2 41Q70 52 163 40Q200 53 168 60H20Q-8 60-2 41Z" fill="#d9e7e7"/></g><path d="M-80 770L155 400L310 610L520 270L742 650L970 320L1185 620L1435 238L1710 615L1870 720V1120H-80Z" fill="#93c2d5"/><path d="M155 400l155 210-88-76-66 28-62-48ZM520 270l222 380-131-145-88 43-91-76ZM970 320l215 300-124-112-92 38-72-64ZM1435 238l275 377-152-132-118 51-92-83Z" fill="#edf5ec"/><path d="M-50 820Q250 700 520 802T1050 790T1500 760T1850 825V1120H-50Z" fill="#6fa5be"/><path d="M-50 930Q270 820 600 926T1230 900T1850 940V1120H-50Z" fill="#557f9e"/><g fill="#d7ece8" stroke="#55758f" stroke-width="6"><path d="M120 780l120-180 120 180ZM690 800l190-290 190 290ZM1360 780l135-220 145 220Z"/></g></g></svg>
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="1344" height="768" viewBox="0 0 1344 768">
+  <title>Frostbite Shelf</title>
+  <image xlink:href="scenery/frost.jpg" width="1344" height="768"/>
+  <defs>
+    <path id="fir" d="M0 0L-4 18L-2 17L-9 33L-5 31L-13 48L-7 45L-17 62L-8 59L-20 79L-10 74L-23 94L-3 90L-2 105H3L4 90L21 95L10 76L20 79L9 58L17 63L8 44L13 48L5 30L9 33L3 16L5 18Z"/>
+    <g id="grove">
+      <use xlink:href="#fir" transform="translate(0 47) scale(.53)"/>
+      <use xlink:href="#fir" transform="translate(17 22) scale(.75)"/>
+      <use xlink:href="#fir" transform="translate(39 39) scale(.68)"/>
+      <use xlink:href="#fir" x="61"/>
+      <use xlink:href="#fir" transform="translate(84 42) scale(.58)"/>
+      <use xlink:href="#fir" transform="translate(98 18) scale(.86)"/>
+    </g>
+  </defs>
+  <g fill="#405876" opacity=".52">
+    <path d="M0 531Q168 563 286 618T737 748Q944 719 1067 639T1344 525V768H0Z"/>
+    <use xlink:href="#grove" transform="translate(-20 456) scale(1.23)"/>
+    <use xlink:href="#grove" transform="translate(115 503) scale(.84)"/>
+    <use xlink:href="#grove" transform="translate(195 557) scale(.68)"/>
+    <use xlink:href="#grove" transform="translate(267 580) scale(.55)"/>
+    <use xlink:href="#grove" transform="translate(1360 420) scale(-1.54 1.54)"/>
+    <use xlink:href="#grove" transform="translate(1200 514) scale(-.93 .93)"/>
+    <use xlink:href="#grove" transform="translate(1100 604) scale(-.71 .71)"/>
+  </g>
+  <path fill="#fffdf3" opacity=".45" d="M0 583C156 547 222 652 350 648Q525 673 661 772H0ZM1344 506Q1306 485 1271 539T1134 638Q1045 646 940 759L1344 768Z"/>
+</svg>
