@@ -1,6 +1,22 @@
 import { expect, test } from "bun:test";
 import { DEFAULT_OPTIONS } from "../src/match";
-import { createSetup, focusFirst, press, tap } from "../src/setup";
+import { createSetup, focusFirst, mapPreview, press, tap } from "../src/setup";
+
+test.each([900, 1152, 1280, 1728])(
+  "map and cast have separate tap targets at width %d",
+  (width) => {
+    const setup = createSetup();
+    const box = mapPreview(width);
+    const seat = Math.max(160, width * 0.17);
+    expect(box.x - 10).toBeGreaterThan(seat + 150);
+    expect(box.x + box.w + 10).toBeLessThan(width - seat - 150);
+    tap(setup, seat, 250, width, 720);
+    expect(setup.options.one.species).not.toBe(DEFAULT_OPTIONS.one.species);
+    expect(setup.options.map).toBe(DEFAULT_OPTIONS.map);
+    tap(setup, box.x + box.w - 2, box.y + 2, width, 720);
+    expect(setup.options.map).not.toBe(DEFAULT_OPTIONS.map);
+  },
+);
 
 // The rematch screen of the player who lost: only their critter and the map are theirs to change.
 const loserScreen = () => {

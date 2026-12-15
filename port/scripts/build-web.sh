@@ -5,7 +5,7 @@ cd "$(dirname "$0")/.."
 out=dist/web
 rm -rf "$out"
 mkdir -p "$out/node_modules/dotframe/assets"
-[ -d assets/art ] || bun tools/rasterize.ts
+bun tools/rasterize.ts
 [ -d assets/sfx ] || bun tools/synth-sounds.ts
 bun build main.web.ts --outfile "$out/main.js" --target browser --minify
 # shasum on macOS, sha256sum in the Linux build image.
@@ -14,6 +14,10 @@ hash=$( (command -v shasum >/dev/null && shasum -a 256 "$out/main.js" || sha256s
 mv "$out/main.js" "$out/main.$hash.js"
 # The base keeps relative URLs under /play/ when nginx serves this page at / for Discord.
 sed -e "s#./main.js#./main.$hash.js#" -e 's#<head>#<head>\n    <base href="/play/" />#' index.html > "$out/index.html"
-cp -R assets "$out/"
+mkdir -p "$out/assets/art/maps" "$out/assets/cast"
+cp assets/art/maps/*.jpg "$out/assets/art/maps/"
+cp -R assets/art/weapons "$out/assets/art/"
+cp assets/cast/*.png "$out/assets/cast/"
+cp -R assets/atmosphere.png assets/music assets/sfx "$out/assets/"
 cp -R node_modules/dotframe/assets/fonts "$out/node_modules/dotframe/assets/"
 du -sh "$out" | cut -f1

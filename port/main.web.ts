@@ -9,13 +9,7 @@ import { createMasher, createProbe } from "dotframe/src/probe";
 import { publishProbe } from "dotframe/src/probe-web";
 import { connectRelay } from "dotframe/src/relay-client";
 import { loadBytes, run } from "dotframe/src/web/run";
-import {
-  COATS,
-  type CoatId,
-  type PlayableMapId,
-  SPECIES,
-  type Species,
-} from "../packages/shared/src";
+import type { CoatId, PlayableMapId, Species } from "../packages/shared/src";
 import { loadSpeakers, type Speakers } from "./src/audio";
 import { isDiscordActivity, showMessage, startDiscord } from "./src/discord";
 import { avatarKey, type People, stubPeople } from "./src/identity";
@@ -27,7 +21,7 @@ import {
   WINDOW,
 } from "./src/match";
 import { type OnlineLink, roomKey, wrapLink } from "./src/online";
-import { art, createRenderer, loadArt, loadCritter } from "./src/render";
+import { art, createRenderer, loadArt } from "./src/render";
 import { createSession } from "./src/session";
 
 const params = new URLSearchParams(location.search);
@@ -122,15 +116,7 @@ await run(WINDOW, ({ gpu, input, audio }: Platform): Frame => {
   let speakers: Speakers | null = null;
   let ready = false;
   const avatarTicket = [0, 0];
-  // Every critter loads up front (about 4 MB) so the setup screen can preview any pick.
-  Promise.all([
-    loadArt(gpu, draw, loadBytes, "."),
-    ...SPECIES.flatMap((species) =>
-      Object.keys(COATS).map((coat) =>
-        loadCritter(gpu, loadBytes, ".", species, coat),
-      ),
-    ),
-  ]).then((): void => {
+  loadArt(gpu, draw, loadBytes, ".").then((): void => {
     ready = true;
   });
   loadSpeakers(audio, loadBytes, ".").then((s: Speakers): void => {
@@ -176,7 +162,6 @@ await run(WINDOW, ({ gpu, input, audio }: Platform): Frame => {
     mashing: mashSeed !== null,
     masher: createMasher(Number(mashSeed ?? 0), randomInput),
     probe,
-    prepare: (): void => undefined,
     people,
     // The control scheme is this browser's own choice.
     scheme: ((): string => {

@@ -12,6 +12,8 @@ import {
   WORLD_MAPS,
   WORLD_WIDTH,
 } from "../../packages/shared/src";
+import { drawCast } from "./art/cast";
+import { drawWeather } from "./art/weather";
 import { avatarKey, plates } from "./identity";
 import { DEFAULT_OPTIONS, LIFE_CHOICES, type MatchOptions } from "./match";
 import {
@@ -104,10 +106,20 @@ const editable = (setup: Setup, row: Row): boolean =>
         : setup.editTwo);
 
 // Layout shared by drawing and pointer hit tests.
-const PREVIEW = { w: 520, y: 130 };
-const previewHeight = (): number => (PREVIEW.w * WORLD_HEIGHT) / WORLD_WIDTH;
-const seatX = (W: number, seat: "one" | "two"): number =>
-  seat === "one" ? W * 0.17 : W * 0.83;
+const seatX = (W: number, seat: "one" | "two"): number => {
+  const inset = Math.max(160, W * 0.17);
+  return seat === "one" ? inset : W - inset;
+};
+export function mapPreview(W: number) {
+  const w = Math.max(1, Math.min(520, W - 2 * (seatX(W, "one") + 175)));
+  const h = (w * WORLD_HEIGHT) / WORLD_WIDTH;
+  return {
+    w,
+    h,
+    x: (W - w) / 2,
+    y: 130 + ((520 * WORLD_HEIGHT) / WORLD_WIDTH - h) / 2,
+  };
+}
 function buttons(
   setup: Setup,
   W: number,
@@ -124,13 +136,14 @@ function buttons(
 }
 // Each row's arrows as tap targets: the left and right halves of a band around its label.
 function rowBands(W: number): { row: Row; x: number; y: number; w: number }[] {
-  const mapY = PREVIEW.y + previewHeight() + 28;
+  const preview = mapPreview(W);
+  const mapY = preview.y + preview.h + 28;
   const bands: {
     row: Row;
     x: number;
     y: number;
     w: number;
-  }[] = [{ row: "map", x: W / 2, y: mapY, w: 460 }];
+  }[] = [{ row: "map", x: W / 2, y: mapY, w: preview.w }];
   for (const seat of SEATS) {
     bands.push({ row: `${seat}-species`, x: seatX(W, seat), y: 390, w: 300 });
     bands.push({ row: `${seat}-coat`, x: seatX(W, seat), y: 444, w: 260 });
@@ -259,12 +272,12 @@ export function tap(
     return null;
   }
   // Tapping the map preview cycles the map, as tapping a critter cycles it.
-  const ph = previewHeight();
+  const preview = mapPreview(W);
   if (
     setup.editMap &&
-    Math.abs(x - W / 2) <= PREVIEW.w / 2 &&
-    y >= PREVIEW.y &&
-    y <= PREVIEW.y + ph
+    Math.abs(x - W / 2) <= preview.w / 2 &&
+    y >= preview.y &&
+    y <= preview.y + preview.h
   ) {
     setup.row = ROWS.indexOf("map");
     press(setup, "right");
@@ -354,68 +367,14 @@ function label(
   d.fillText(value, x, y);
 }
 
-function critter(
-  d: Draw2D,
-  species: string,
-  coat: string,
-  x: number,
-  y: number,
-  size: number,
-  flip: boolean,
-): void {
-  d.save();
-  d.translate(x, y);
-  d.scale(flip ? -1 : 1, 1);
-  // Native builds load only portraits for setup (see the texture budget in render.ts).
-  const face = art.textures.get(`${species}-${coat}-portrait`);
-  if (face && !art.textures.has(`${species}-${coat}-body`)) {
-    d.drawImage(
-      face,
-      0,
-      0,
-      face.width,
-      face.height,
-      -size * 0.45,
-      -size * 0.45,
-      size * 0.9,
-      size * 0.9,
-    );
-    d.restore();
-    return;
-  }
-  for (const part of [
-    "tail",
-    "legBack",
-    "legFront",
-    "handBack",
-    "body",
-    "handFront",
-    "head",
-    "eyes",
-  ]) {
-    const t = art.textures.get(`${species}-${coat}-${part}`);
-    if (t)
-      d.drawImage(
-        t,
-        0,
-        0,
-        t.width,
-        t.height,
-        -size * 0.4,
-        -size * 0.5,
-        size * 0.8,
-        size,
-      );
-  }
-  d.restore();
-}
-
 export function renderSetup(
   setup: Setup,
   d: Draw2D,
   W: number,
   H: number,
+  time = 0,
 ): void {
+  const frame = Math.floor(time * 60);
   const o = setup.options;
   const map = WORLD_MAPS[o.map];
   // The chosen map fills the screen, dimmed, behind glass cards.
@@ -452,16 +411,28 @@ export function renderSetup(
     HUD.dim,
   );
   // Map preview.
-  const pw = PREVIEW.w;
-  const ph = previewHeight();
-  const px = W / 2 - pw / 2;
-  const py = PREVIEW.y;
-  const preview = art.textures.get(`map-${o.map}`);
+  const { w: pw, h: ph, x: px, y: py } = mapPreview(W);
   fillRound(d, px - 10, py - 10, pw + 20, ph + 76, 12, HUD.glass);
   d.setFillStyle(map.palette.sky);
   d.fillRect(px, py, pw, ph);
-  if (preview)
-    d.drawImage(preview, 0, 0, preview.width, preview.height, px, py, pw, ph);
+  if (backdrop) {
+    d.drawImage(
+      backdrop,
+      0,
+      0,
+      backdrop.width,
+      backdrop.height,
+      px,
+      py,
+      pw,
+      ph,
+    );
+    d.save();
+    d.translate(px, py);
+    d.scale(pw / 1344, ph / 768);
+    drawWeather(d, art.textures.get("atmosphere"), o.map, frame);
+    d.restore();
+  }
   strokeRound(d, px, py, pw, ph, 2, "rgba(255,255,255,0.18)", 2);
   const rowColor = (row: Row): string =>
     !editable(setup, row)
@@ -476,10 +447,17 @@ export function renderSetup(
     arrows("map", map.name.toUpperCase()),
     W / 2,
     py + ph + 28,
-    "18px Archivo Black",
+    pw < 300 ? "14px Archivo Black" : "18px Archivo Black",
     rowColor("map"),
   );
-  label(d, map.subtitle, W / 2, py + ph + 52, "11px Archivo Black", HUD.dim);
+  label(
+    d,
+    map.subtitle,
+    W / 2,
+    py + ph + 52,
+    pw < 343 ? "9px Archivo Black" : "11px Archivo Black",
+    HUD.dim,
+  );
   // Seats.
   const seats = [
     { title: "PLAYER 1", seat: "one" as Seat, color: SEAT_COLORS[0] },
@@ -507,7 +485,26 @@ export function renderSetup(
       "14px Archivo Black",
       color,
     );
-    critter(d, pick.species, pick.coat, x, 270, 170, seat === "two");
+    const scale = pick.species === "llama" ? 1.89 : 2.06;
+    d.save();
+    d.translate(x, 312);
+    d.scale(seat === "two" ? -scale : scale, scale);
+    d.setFillStyle("rgba(0,0,0,0.35)");
+    d.beginPath();
+    d.ellipse(0, 24, 31, 4, 0, 0, Math.PI * 2, false);
+    d.fill();
+    drawCast(
+      d,
+      art.textures,
+      pick.species,
+      pick.coat,
+      frame + index * 139,
+      0,
+      null,
+      false,
+      0,
+    );
+    d.restore();
     label(
       d,
       arrows(`${seat}-species`, CHARACTERS[pick.species].name.toUpperCase()),

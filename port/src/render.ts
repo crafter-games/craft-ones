@@ -9,11 +9,14 @@ import {
   type BattleView,
   CELL,
   CHARACTERS,
+  dsin,
   isMovementAbility,
+  makeWorld,
   PLAYABLE_MAP_IDS,
   type PlayerView,
   PROJECTILES,
   type ProjectileKind,
+  SELECTABLE_SPECIES,
   shotTrajectory,
   terrainContours,
   WEAPONS,
@@ -21,14 +24,16 @@ import {
   WORLD_MAPS,
   WORLD_WIDTH,
 } from "../../packages/shared/src";
+import { drawCast, drawFace } from "./art/cast";
 import {
-  BODY_LAYERS,
-  HEAD_SCALE,
-  handPose,
-  joints,
-  weaponPose,
-} from "./art/pose";
+  drawGrass,
+  grassTufts,
+  shadeTerrain,
+  type Tuft,
+  terrainRelief,
+} from "./art/terrain";
 import { WEAPON_ART } from "./art/weapons";
+import { drawWeather } from "./art/weather";
 import { POPUP_LIFE } from "./effects";
 import { avatarKey, plates } from "./identity";
 import {
@@ -48,20 +53,6 @@ import {
 } from "./powers";
 import { replayCount } from "./replays";
 
-const PARTS = [
-  "body",
-  "head",
-  "earBack",
-  "earFront",
-  "handBack",
-  "handFront",
-  "legBack",
-  "legFront",
-  "footBack",
-  "footFront",
-  "eyes",
-  "tail",
-];
 export const TEXEL = 4;
 export const SEAT_COLORS = ["#ffc531", "#3fd6c2"];
 
@@ -83,21 +74,23 @@ function artImages(): { key: string; path: string }[] {
   for (const id of PLAYABLE_MAP_IDS)
     list.push({
       key: `map-${id}`,
-      path: WORLD_MAPS[id].background.replace(/\.svg$/, ""),
+      path: `art/${WORLD_MAPS[id].background.replace(/\.svg$/, ".jpg")}`,
     });
-  list.push({ key: "condor-bird", path: "weapons/condor-bird" });
+  for (const species of SELECTABLE_SPECIES)
+    list.push({ key: `cast-${species}`, path: `cast/${species}.png` });
+  list.push({ key: "atmosphere", path: "atmosphere.png" });
+  list.push({ key: "condor-bird", path: "art/weapons/condor-bird.png" });
   for (const kind of Object.keys(PROJECTILES)) {
-    list.push({ key: `weapon-${kind}`, path: `weapons/${kind}` });
+    list.push({ key: `weapon-${kind}`, path: `art/weapons/${kind}.png` });
     list.push({
       key: `projectile-${kind}`,
-      path: `weapons/${kind}-projectile`,
+      path: `art/weapons/${kind}-projectile.png`,
     });
   }
   return list;
 }
 
 // Loads fonts, the maps and weapons. Paths are relative to the port root.
-// What art loading needs from the GPU: decoding a PNG.
 export interface ImageLoader {
   createImage: Gpu["createImage"];
 }
@@ -120,81 +113,10 @@ export async function loadArt(
     artImages().map(async (img): Promise<void> => {
       art.textures.set(
         img.key,
-        await gpu.createImage(
-          await load(`${root}/assets/art/${img.path}.png`),
-          true,
-        ),
+        await gpu.createImage(await load(`${root}/assets/${img.path}`), true),
       );
     }),
   );
-}
-
-// Parts load per species and coat on first use, like the web client: only critters in the match.
-export function loadCritter(
-  gpu: ImageLoader,
-  load: LoadBytes,
-  root: string,
-  species: string,
-  coat: string,
-): Promise<void> {
-  return Promise.all(
-    PARTS.map(async (part): Promise<void> => {
-      const key = `${species}-${coat}-${part}`;
-      if (!art.textures.has(key))
-        art.textures.set(
-          key,
-          await gpu.createImage(
-            await load(`${root}/assets/art/${species}/${coat}/${part}.png`),
-            true,
-          ),
-        );
-    }),
-  ).then((): void => undefined);
-}
-
-// Native builds hold at most 256 textures and never free one (dotframe's df_native), so native and iOS load
-// portraits for setup and a critter's parts only when it plays, and stop loading short of the cap.
-const NATIVE_TEXTURE_BUDGET = 240;
-function loadOnce(
-  key: string,
-  path: string,
-  read: (path: string) => Uint8Array,
-  image: (png: Uint8Array) => Texture,
-): void {
-  if (art.textures.has(key) || art.textures.size >= NATIVE_TEXTURE_BUDGET)
-    return;
-  art.textures.set(key, image(read(path)));
-}
-
-export function loadPortraitSync(
-  read: (path: string) => Uint8Array,
-  image: (png: Uint8Array) => Texture,
-  root: string,
-  species: string,
-  coat: string,
-): void {
-  loadOnce(
-    `${species}-${coat}-portrait`,
-    `${root}/assets/art/${species}/${coat}/portrait.png`,
-    read,
-    image,
-  );
-}
-
-export function loadCritterSync(
-  read: (path: string) => Uint8Array,
-  image: (png: Uint8Array) => Texture,
-  root: string,
-  species: string,
-  coat: string,
-): void {
-  for (const part of PARTS)
-    loadOnce(
-      `${species}-${coat}-${part}`,
-      `${root}/assets/art/${species}/${coat}/${part}.png`,
-      read,
-      image,
-    );
 }
 
 // The same loading, synchronous, for hosts without promises (scriptc library mode on iOS).
@@ -204,7 +126,6 @@ export function loadArtSync(
   image: (png: Uint8Array) => Texture,
   root: string,
   fonts: string,
-  critters: { species: string; coat: string }[],
 ): void {
   const decoder = new TextDecoder();
   for (const font of FONTS)
@@ -214,43 +135,7 @@ export function loadArtSync(
       decoder.decode(read(`${fonts}/${font.file}.json`)),
     );
   for (const img of artImages())
-    art.textures.set(
-      img.key,
-      image(read(`${root}/assets/art/${img.path}.png`)),
-    );
-  for (const c of critters)
-    loadCritterSync(read, image, root, c.species, c.coat);
-}
-
-export async function loadPortrait(
-  gpu: Gpu,
-  load: LoadBytes,
-  root: string,
-  species: string,
-  coat: string,
-): Promise<void> {
-  const key = `${species}-${coat}-portrait`;
-  if (art.textures.has(key)) return;
-  art.textures.set(
-    key,
-    await gpu.createImage(
-      await load(`${root}/assets/art/${species}/${coat}/portrait.png`),
-      true,
-    ),
-  );
-}
-
-export function critterLoaded(species: string, coat: string): boolean {
-  return PARTS.every((part) => art.textures.has(`${species}-${coat}-${part}`));
-}
-
-function hexRgb(hex: string): number[] {
-  let n = 0;
-  for (let i = 1; i < hex.length; i++) {
-    const c = hex.charCodeAt(i);
-    n = n * 16 + (c <= 57 ? c - 48 : (c | 32) - 87);
-  }
-  return [(n >> 16) & 255, (n >> 8) & 255, n & 255];
+    art.textures.set(img.key, image(read(`${root}/assets/${img.path}`)));
 }
 
 export function createRenderer(
@@ -260,6 +145,10 @@ export function createRenderer(
   // Baked once per crater at TEXEL world units per texel from the shared contour loops (the same ones the web
   // client strokes), filled with nonzero winding: outer loops run clockwise and caves counterclockwise.
   // Four sub-scanlines per texel row and fractional span ends give antialiased edges.
+  let materialMap = "";
+  let natural: Float32Array = new Float32Array(0);
+  let relief: Float32Array = new Float32Array(0);
+  let grass: Tuft[] = [];
   let terrainKey = "";
   let terrain: Texture | null = null;
   const bakeTerrain = (state: BattleView): void => {
@@ -272,53 +161,22 @@ export function createRenderer(
     if (!cellsX) return;
     const id =
       PLAYABLE_MAP_IDS.find((m) => m === state.mapId) ?? PLAYABLE_MAP_IDS[0];
-    const p = WORLD_MAPS[id].palette;
-    const [earth, shade, light, rim, rimLight, outline] = [
-      p.earth,
-      p.shade,
-      p.light,
-      p.rim,
-      p.rimLight,
-      p.outline,
-    ].map(hexRgb);
     const width = (cellsX * CELL) / TEXEL;
     const height = (cellsY * CELL) / TEXEL;
     const coverage = rasterizeLoops(terrainContours(rows), width, height);
-    const solid = (wx: number, wy: number): boolean => {
-      const x = Math.floor(wx / TEXEL);
-      const y = Math.floor(wy / TEXEL);
-      return (
-        x >= 0 &&
-        x < width &&
-        y >= 0 &&
-        y < height &&
-        coverage[y * width + x] >= 0.5
-      );
-    };
-    const pixels = new Uint8Array(width * height * 4);
-    for (let py = 0; py < height; py++)
-      for (let px = 0; px < width; px++) {
-        const alpha = coverage[py * width + px];
-        if (alpha <= 0) continue;
-        const wx = (px + 0.5) * TEXEL;
-        const wy = (py + 0.5) * TEXEL;
-        let color: number[];
-        if (!solid(wx, wy - 5)) color = outline;
-        else if (!solid(wx, wy - 9)) color = rimLight;
-        else if (!solid(wx, wy - 17)) color = rim;
-        else if (!solid(wx - 6, wy) || !solid(wx + 6, wy) || !solid(wx, wy + 6))
-          color = outline;
-        else {
-          const band = Math.floor((wy + 22 * Math.sin(wx / 128)) / 96) % 3; // dotframe-allow-math
-          color = band === 0 ? shade : band === 1 ? light : earth;
-        }
-        const i = (py * width + px) * 4;
-        pixels[i] = color[0];
-        pixels[i + 1] = color[1];
-        pixels[i + 2] = color[2];
-        pixels[i + 3] = Math.round(Math.min(1, alpha) * 255);
-      }
-    // dotframe has no texture update or destroy yet, so each crater allocates a new one (~1 MB).
+    if (materialMap !== id) {
+      materialMap = id;
+      relief = terrainRelief(id, width, height);
+      natural =
+        state.terrainRevision === 0
+          ? coverage
+          : rasterizeLoops(terrainContours(makeWorld(id)), width, height);
+    }
+    const pixels = shadeTerrain(id, width, coverage, relief, natural);
+    grass = WORLD_MAPS[id].palette.foliage
+      ? grassTufts(width, coverage, TEXEL, natural)
+      : [];
+    if (terrain) gpu.destroyTexture(terrain);
     terrain = gpu.createTexture(width, height, pixels, true);
   };
 
@@ -342,10 +200,6 @@ export function createRenderer(
     power: number,
     kind: ProjectileKind | null,
   ): void => {
-    const species = player.species;
-    const j = joints[species];
-    const key = (part: string): string => `${species}-${player.coat}-${part}`;
-    const part = (name: string): void => image(d, key(name), -40, -50, 80, 100);
     const t = match.frame * (1000 / 60);
     const idle = Math.sin(t / 320 + player.number); // dotframe-allow-math
     const facing = Math.cos(angle) >= 0 ? 1 : -1; // dotframe-allow-math
@@ -358,71 +212,21 @@ export function createRenderer(
     d.translate(0, idle * 0.45 + (dead ? 5 : 0));
     if (dead) d.rotate(1.3);
     d.scale(1 - power * 0.025, 1 + idle * 0.012 + power * 0.025);
-    const pivot = (
-      name: string,
-      xy: readonly number[],
-      child?: string,
-      childXy?: readonly number[],
-      rotation = 0,
-    ): void => {
-      d.save();
-      d.translate(xy[0], xy[1]);
-      d.rotate(rotation);
-      part(name);
-      if (child && childXy) {
-        d.translate(childXy[0], childXy[1]);
-        part(child);
-      }
-      d.restore();
-    };
-    const hand = (front: boolean): void => {
-      const pose = handPose(species, front, local, kind ?? undefined);
-      d.save();
-      d.translate(pose.x, pose.y);
-      d.rotate(pose.angle);
-      part(front ? "handFront" : "handBack");
-      d.restore();
-    };
-    for (const layer of BODY_LAYERS) {
-      if (layer === "tail") part("tail");
-      else if (layer === "legBack")
-        pivot("legBack", j.hipBack, "footBack", j.ankle);
-      else if (layer === "legFront")
-        pivot("legFront", j.hipFront, "footFront", j.ankle);
-      else if (layer === "handBack") hand(false);
-      else if (layer === "handFront") hand(true);
-      else if (layer === "body") part("body");
-      else if (layer === "weapon" && kind && !dead) {
-        const origin = weaponPose(species, local);
-        d.save();
-        d.translate(origin.x, origin.y);
-        d.rotate(local);
-        image(d, `weapon-${kind}`, -32, -24, 64, 48);
-        d.restore();
-      } else if (layer === "head") {
-        d.save();
-        d.translate(j.neck[0], j.neck[1] + idle * 0.4);
-        d.rotate(local * 0.07 + idle * 0.015);
-        d.scale(HEAD_SCALE, HEAD_SCALE);
-        pivot("earBack", j.earBack);
-        pivot(
-          "earFront",
-          j.earFront,
-          undefined,
-          undefined,
-          Math.sin(t / 440) * 0.04, // dotframe-allow-math
-        );
-        part("head");
-        if (!dead) {
-          const blink = Math.sin(t / 780 + player.number) > 0.998 ? 0.32 : 0.5; // dotframe-allow-math
-          d.save();
-          d.scale(1, blink * 2);
-          part("eyes");
-          d.restore();
-        }
-        d.restore();
-      }
-    }
+    const walking =
+      match.elapsed - match.movedAt < ARENA.moveIntervalMs &&
+      player.sessionId === match.battle.state.currentPlayer;
+    const stride = walking ? dsin(t / 55) : 0;
+    drawCast(
+      d,
+      art.textures,
+      player.species,
+      player.coat,
+      match.frame + player.number * 139,
+      local,
+      kind,
+      dead,
+      stride,
+    );
     d.restore();
   };
 
@@ -461,20 +265,31 @@ export function createRenderer(
         Math.cos(match.frame * 1.7) * amount, // dotframe-allow-math
       );
     }
-    // Stretch the scenery over whatever the camera sees, so pulling back past the world shows no seam.
-    const coverLeft = Math.min(0, left);
-    const coverTop = Math.min(0, top);
-    const coverRight = Math.max(WORLD_WIDTH, left + FRAME.width / zoom);
-    const coverBottom = Math.max(WORLD_HEIGHT, top + FRAME.height / zoom);
-    image(
-      d,
-      `map-${id}`,
-      coverLeft,
-      coverTop,
-      coverRight - coverLeft,
-      coverBottom - coverTop,
+    const viewWidth = FRAME.width / zoom;
+    const viewHeight = FRAME.height / zoom;
+    const margin = viewWidth * 0.004;
+    const coverLeft = left - margin;
+    const coverRight = left + viewWidth + margin;
+    const coverBottom = top + viewHeight + margin;
+    const backdropScale = Math.max(
+      viewWidth / WORLD_WIDTH,
+      viewHeight / WORLD_HEIGHT,
     );
+    const scale = backdropScale + Math.max(0, 1 - backdropScale) * 0.36;
+    const bw = WORLD_WIDTH * scale + margin * 2;
+    const bh = WORLD_HEIGHT * scale + margin * 2;
+    const panX = Math.min(1, Math.max(0, match.camera.x / WORLD_WIDTH));
+    const panY = Math.min(1, Math.max(0, match.camera.y / WORLD_HEIGHT));
+    const bx = coverLeft - (bw - viewWidth - margin * 2) * panX;
+    const by = top - margin - (bh - viewHeight - margin * 2) * panY;
+    image(d, `map-${id}`, bx, by, bw, bh);
+    d.save();
+    d.translate(bx, by);
+    d.scale(bw / 1344, bh / 768);
+    drawWeather(d, art.textures.get("atmosphere"), id, match.frame);
+    d.restore();
     bakeTerrain(state);
+    drawGrass(d, grass, id, left, left + viewWidth);
     if (terrain)
       d.drawImage(
         terrain,
@@ -488,7 +303,7 @@ export function createRenderer(
         terrain.height * TEXEL,
       );
     // Tide: the water over everything below its line, with a rolling crest.
-    if (state.water < coverBottom) {
+    if (state.water < state.worldHeight && state.water < coverBottom) {
       d.setFillStyle("rgba(58,128,176,0.62)");
       d.fillRect(
         coverLeft,
@@ -511,19 +326,43 @@ export function createRenderer(
       const kind = player.abilityArmed
         ? abilityProjectile(player.species)
         : player.selectedWeapon;
-      d.setFillStyle("rgba(59,43,56,0.18)");
-      d.beginPath();
-      d.ellipse(
-        player.x,
-        player.y + ARENA.playerRadius + 3,
-        22,
-        4,
-        0,
-        0,
-        Math.PI * 2,
-        false,
-      );
-      d.fill();
+      const feetY = player.y + ARENA.playerRadius;
+      const column = Math.floor(player.x / CELL);
+      const rows = state.terrainRows;
+      for (
+        let row = Math.max(0, Math.floor(feetY / CELL));
+        row < rows.length && row * CELL < feetY + 160;
+        row++
+      ) {
+        if (
+          column < 0 ||
+          column >= rows[row].length ||
+          rows[row].charAt(column) !== "1"
+        )
+          continue;
+        const ground = row * CELL;
+        if (ground >= state.water) break;
+        const contact = 1 - Math.max(0, ground - feetY) / 160;
+        d.save();
+        d.setGlobalAlpha(contact);
+        d.setFillStyle("rgba(26,18,39,0.26)");
+        for (let layer = 0; layer < 2; layer++) {
+          d.beginPath();
+          d.ellipse(
+            player.x,
+            ground + 3,
+            (16 + 12 * layer) * contact,
+            3 + layer * 2,
+            0,
+            0,
+            Math.PI * 2,
+            false,
+          );
+          d.fill();
+        }
+        d.restore();
+        break;
+      }
       drawCritter(d, match, player, match.angle[i], charge, kind ?? null);
       if (player.shield > 0) drawShield(d, player, match.frame);
       const headTop = player.y - (player.species === "cuy" ? 76 : 103);
@@ -976,21 +815,17 @@ function portrait(
   y: number,
   size: number,
 ): void {
-  const head = art.textures.get(`${p.species}-${p.coat}-head`);
-  const eyes = art.textures.get(`${p.species}-${p.coat}-eyes`);
-  for (const t of [head, eyes])
-    if (t)
-      d.drawImage(
-        t,
-        0,
-        0,
-        t.width,
-        t.height,
-        x - size * 0.4,
-        y - size * 0.55,
-        size * 0.8,
-        size,
-      );
+  const sheet = art.textures.get(`cast-${p.species}`);
+  if (!sheet) return;
+  const tall =
+    p.species === "llama" || p.species === "zorro" || p.species === "michi";
+  const scale = size / (tall ? 75 : 69);
+  d.save();
+  d.translate(x, y);
+  d.scale(scale, scale);
+  d.translate(-2, tall ? 18 : 12);
+  drawFace(d, sheet, p.coat, false);
+  d.restore();
 }
 
 // Keys for each hotbar slot: 1-9, 0 and minus for the tools, C for the power.
@@ -1090,7 +925,7 @@ function face(
   d.fill();
   if (art.textures.has(avatarKey(seat)))
     avatar(d, seat, cx - size / 2, cy - size / 2, size, SEAT_COLORS[seat]);
-  else portrait(d, p, cx, cy + size * 0.12, size * 0.92);
+  else portrait(d, p, cx, cy, size);
 }
 
 // The Arena HUD: glass cards over the map with seat-colour accents (direction C).
