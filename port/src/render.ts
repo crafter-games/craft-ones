@@ -24,7 +24,8 @@ import {
   WORLD_MAPS,
   WORLD_WIDTH,
 } from "../../packages/shared/src";
-import { drawCast, drawFace } from "./art/cast";
+import { castHeight, castPath, drawCast, drawFace } from "./art/cast";
+import { weaponPose } from "./art/pose";
 import {
   drawGrass,
   grassTufts,
@@ -77,7 +78,7 @@ function artImages(): { key: string; path: string }[] {
       path: `art/${WORLD_MAPS[id].background.replace(/\.svg$/, ".jpg")}`,
     });
   for (const species of SELECTABLE_SPECIES)
-    list.push({ key: `cast-${species}`, path: `cast/${species}.png` });
+    list.push({ key: `cast-${species}`, path: castPath(species) });
   list.push({ key: "atmosphere", path: "atmosphere.png" });
   list.push({ key: "condor-bird", path: "art/weapons/condor-bird.png" });
   for (const kind of Object.keys(PROJECTILES)) {
@@ -201,7 +202,6 @@ export function createRenderer(
     kind: ProjectileKind | null,
   ): void => {
     const t = match.frame * (1000 / 60);
-    const idle = Math.sin(t / 320 + player.number); // dotframe-allow-math
     const facing = Math.cos(angle) >= 0 ? 1 : -1; // dotframe-allow-math
     const local = Math.atan2(Math.sin(angle), Math.abs(Math.cos(angle))); // dotframe-allow-math
     const dead = player.hp <= 0;
@@ -209,24 +209,33 @@ export function createRenderer(
     d.translate(player.x, player.y);
     d.scale(facing, 1);
     if (dead) d.setGlobalAlpha(0.7);
-    d.translate(0, idle * 0.45 + (dead ? 5 : 0));
     if (dead) d.rotate(1.3);
-    d.scale(1 - power * 0.025, 1 + idle * 0.012 + power * 0.025);
+    d.scale(1 - power * 0.025, 1 + power * 0.025);
     const walking =
       match.elapsed - match.movedAt < ARENA.moveIntervalMs &&
       player.sessionId === match.battle.state.currentPlayer;
     const stride = walking ? dsin(t / 55) : 0;
-    drawCast(
-      d,
-      art.textures,
-      player.species,
-      player.coat,
-      match.frame + player.number * 139,
-      local,
-      kind,
-      dead,
-      stride,
-    );
+    const sheet = art.textures.get(`cast-${player.species}`);
+    if (sheet) {
+      d.save();
+      d.translate(0, ARENA.playerRadius + 1);
+      drawCast(
+        d,
+        sheet,
+        player.coat,
+        match.frame + player.number * 139,
+        castHeight[player.species],
+        dead,
+        stride,
+      );
+      d.restore();
+    }
+    if (kind && !dead) {
+      const origin = weaponPose(player.species, local);
+      d.translate(origin.x * 0.72, origin.y - 7);
+      d.rotate(local);
+      image(d, `weapon-${kind}`, -26, -19.5, 52, 39);
+    }
     d.restore();
   };
 
@@ -817,15 +826,7 @@ function portrait(
 ): void {
   const sheet = art.textures.get(`cast-${p.species}`);
   if (!sheet) return;
-  const tall =
-    p.species === "llama" || p.species === "zorro" || p.species === "michi";
-  const scale = size / (tall ? 75 : 69);
-  d.save();
-  d.translate(x, y);
-  d.scale(scale, scale);
-  d.translate(-2, tall ? 18 : 12);
-  drawFace(d, sheet, p.coat, false);
-  d.restore();
+  drawFace(d, sheet, p.coat, x, y, size);
 }
 
 // Keys for each hotbar slot: 1-9, 0 and minus for the tools, C for the power.
