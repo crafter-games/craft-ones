@@ -12,7 +12,7 @@ import {
   WORLD_MAPS,
   WORLD_WIDTH,
 } from "../../packages/shared/src";
-import { drawCast } from "./art/cast";
+import { castHeight, drawCast } from "./art/cast";
 import { drawWeather } from "./art/weather";
 import { avatarKey, plates } from "./identity";
 import { DEFAULT_OPTIONS, LIFE_CHOICES, type MatchOptions } from "./match";
@@ -485,26 +485,19 @@ export function renderSetup(
       "14px Archivo Black",
       color,
     );
-    const scale = pick.species === "llama" ? 1.89 : 2.06;
-    d.save();
-    d.translate(x, 312);
-    d.scale(seat === "two" ? -scale : scale, scale);
-    d.setFillStyle("rgba(0,0,0,0.35)");
-    d.beginPath();
-    d.ellipse(0, 24, 31, 4, 0, 0, Math.PI * 2, false);
-    d.fill();
-    drawCast(
-      d,
-      art.textures,
-      pick.species,
-      pick.coat,
-      frame + index * 139,
-      0,
-      null,
-      false,
-      0,
-    );
-    d.restore();
+    const sheet = art.textures.get(`cast-${pick.species}`);
+    if (sheet) {
+      const height = 173 + (castHeight[pick.species] - 76) * 0.8;
+      d.save();
+      d.translate(x, 359);
+      if (seat === "two") d.scale(-1, 1);
+      d.setFillStyle("rgba(0,0,0,0.35)");
+      d.beginPath();
+      d.ellipse(0, 0, 49, 6, 0, 0, Math.PI * 2, false);
+      d.fill();
+      drawCast(d, sheet, pick.coat, frame + index * 139, height, false, 0);
+      d.restore();
+    }
     label(
       d,
       arrows(`${seat}-species`, CHARACTERS[pick.species].name.toUpperCase()),

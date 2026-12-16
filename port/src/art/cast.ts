@@ -1,130 +1,88 @@
 import type { Draw2D } from "dotframe/src/draw2d";
 import type { Texture } from "dotframe/src/gpu";
-import {
-  COATS,
-  type CoatId,
-  dsin,
-  type ProjectileKind,
-  type Species,
-} from "../../../packages/shared/src";
-import { HEAD_SCALE, handPose, joints, weaponPose } from "./pose";
+import { type CoatId, dsin, type Species } from "../../../packages/shared/src";
 
-const coats = Object.keys(COATS);
-export const CAST_WIDTH = 264;
-export const ROW_HEIGHT = 80;
+const rows: Record<CoatId, number> = {
+  caramel: 0,
+  cream: 1,
+  slate: 2,
+  rose: 3,
+  sage: 4,
+};
+export const CAST_WIDTH = 448;
+export const ROW_HEIGHT = 320;
+export const BODY_WIDTH = 288;
+export const SOLE = 312;
+export const castHeight: Record<Species, number> = {
+  cuy: 76,
+  llama: 99,
+  zorro: 92,
+  ronsoco: 73,
+  puma: 84,
+  alpaca: 86,
+  railly: 91,
+  freddy: 85,
+  michi: 90,
+};
+
+export function castPath(species: Species): string {
+  return `cast/whole-${species}.png`;
+}
 
 export function drawFace(
   d: Draw2D,
   sheet: Texture,
   coat: CoatId,
-  closed: boolean,
+  x: number,
+  y: number,
+  size: number,
 ): void {
-  const scale = sheet.width / CAST_WIDTH;
-  const row = coats.indexOf(coat) * ROW_HEIGHT;
   d.drawImage(
     sheet,
-    closed ? 80 * scale : 0,
-    row * scale,
-    80 * scale,
-    80 * scale,
-    -40,
-    -58,
-    80,
-    80,
+    300,
+    rows[coat] * ROW_HEIGHT + 168,
+    136,
+    136,
+    x - size / 2,
+    y - size / 2,
+    size,
+    size,
   );
 }
 
 export function drawCast(
   d: Draw2D,
-  textures: Map<string, Texture>,
-  species: Species,
+  sheet: Texture,
   coat: CoatId,
   frame: number,
-  aim: number,
-  kind: ProjectileKind | null,
+  height: number,
   dead: boolean,
   stride: number,
 ): void {
-  const sheet = textures.get(`cast-${species}`);
-  if (!sheet) return;
-  const row = coats.indexOf(coat) * ROW_HEIGHT;
-  const scale = sheet.width / CAST_WIDTH;
-  const j = joints[species];
-  const breath = dsin(frame / 23);
-  const part = (
-    sx: number,
-    sy: number,
-    w: number,
-    h: number,
-    x: number,
-    y: number,
-    width: number,
-    height: number,
-  ): void => {
-    d.drawImage(
-      sheet,
-      sx * scale,
-      (row + sy) * scale,
-      w * scale,
-      h * scale,
-      x,
-      y,
-      width,
-      height,
-    );
-  };
-  const paw = (
-    x: number,
-    y: number,
-    angle: number,
-    w: number,
-    h: number,
-  ): void => {
-    d.save();
-    d.translate(x, y);
-    d.rotate(angle);
-    part(232, 58, 24, 20, -w / 2, -h / 2, w, h);
-    d.restore();
-  };
-  d.save();
-  d.rotate(breath * 0.063);
-  part(224, 0, 40, 54, -40, -36, 40, 54);
-  d.restore();
-  for (let i = 0; i < 2; i++) {
-    const hip = i === 0 ? j.hipBack : j.hipFront;
-    const step = i === 0 ? stride : -stride;
-    paw(
-      hip[0] + step * 4,
-      hip[1] + j.ankle[1] - Math.max(0, step) * 4,
-      step * 0.21,
-      24,
-      14,
-    );
-  }
-  const back = handPose(species, false, aim);
-  paw(back.x, back.y + breath, back.angle, 21, 18);
-  part(160, 0, 64, 64, -32, -38, 64, 64);
-  const tool = kind && !dead ? textures.get(`weapon-${kind}`) : null;
-  if (tool) {
-    const origin = weaponPose(species, aim);
-    d.save();
-    d.translate(origin.x, origin.y);
-    d.rotate(aim);
-    d.drawImage(tool, 0, 0, tool.width, tool.height, -32, -24, 64, 48);
-    d.restore();
-  }
-  const front = handPose(species, true, aim, kind ?? undefined);
-  paw(front.x, front.y, front.angle, 21, 18);
-  d.save();
-  d.translate(j.neck[0], j.neck[1] + breath * 0.65);
-  d.rotate(aim * 0.07 + breath * 0.025);
-  d.scale(HEAD_SCALE, HEAD_SCALE);
+  const row = rows[coat] * ROW_HEIGHT;
   const beat = frame % 347;
-  drawFace(
-    d,
-    sheet,
-    coat,
-    dead || (beat >= 76 && beat < 83) || (beat >= 271 && beat < 276),
+  const blink =
+    dead || (beat >= 76 && beat < 83) || (beat >= 271 && beat < 276);
+  const breath = dead ? 0 : dsin(frame / 23);
+  const scale = height / ROW_HEIGHT;
+  d.save();
+  d.rotate(stride * 0.047);
+  d.scale(
+    scale * (1 - breath * 0.006),
+    scale * (1 + breath * 0.012 - Math.abs(stride) * 0.034),
   );
+  d.translate(-BODY_WIDTH / 2, -SOLE);
+  d.drawImage(
+    sheet,
+    0,
+    row,
+    BODY_WIDTH,
+    ROW_HEIGHT,
+    0,
+    0,
+    BODY_WIDTH,
+    ROW_HEIGHT,
+  );
+  if (blink) d.drawImage(sheet, BODY_WIDTH, row, 160, 136, 80, 16, 160, 136);
   d.restore();
 }
